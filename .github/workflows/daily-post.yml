@@ -1,0 +1,36 @@
+name: Daily social post
+
+on:
+  schedule:
+    # 16:30 UTC = 11:30 AM America/New_York during December (EST, UTC-5)
+    - cron: "30 16 * * *"
+  workflow_dispatch:
+    inputs:
+      post_date:
+        description: "Override date YYYY-MM-DD (blank = today in ET)"
+        required: false
+        default: ""
+      dry_run:
+        description: "1 = build only, do NOT publish"
+        required: false
+        default: "0"
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tzdata
+        run: pip install tzdata
+      - name: Post today's reel to IG + FB
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          IG_ID: ${{ secrets.IG_ID }}
+          PAGE_ID: ${{ secrets.PAGE_ID }}
+          GH_REPO: ${{ github.repository }}
+          POST_DATE: ${{ github.event.inputs.post_date }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: python post_today.py
