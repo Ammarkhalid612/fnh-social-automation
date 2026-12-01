@@ -31,6 +31,7 @@ jobs:
           IG_ID: ${{ secrets.IG_ID }}
           PAGE_ID: ${{ secrets.PAGE_ID }}
           GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.sha }}
           POST_DATE: ${{ github.event.inputs.post_date }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: python post_today.py

@@ -10,6 +10,7 @@ Secrets / env expected:
   PAGE_ID     - Facebook Page id
   GH_REPO     - "owner/repo" for building jsDelivr URLs (e.g. Ammarkhalid612/fnh-social-automation)
 Optional:
+  GH_REF      - branch/tag/commit for jsDelivr (default "master"); workflow passes the commit SHA
   POST_DATE   - YYYY-MM-DD override (for manual test); default = today in America/New_York
   DRY_RUN     - "1" to only build the container and NOT publish (no public post)
 """
@@ -45,6 +46,7 @@ def main():
     ig    = os.environ["IG_ID"]
     page  = os.environ["PAGE_ID"]
     repo  = os.environ["GH_REPO"]
+    ref   = os.environ.get("GH_REF") or "master"
     the_date = os.environ.get("POST_DATE") or today_et()
     dry = os.environ.get("DRY_RUN") == "1"
 
@@ -59,7 +61,7 @@ def main():
         return 0
 
     basename = row["media_file"].replace("\\", "/").split("/")[-1]
-    video_url = "https://cdn.jsdelivr.net/gh/%s@main/reels/%s" % (repo, urllib.parse.quote(basename))
+    video_url = "https://cdn.jsdelivr.net/gh/%s@%s/reels/%s" % (repo, ref, urllib.parse.quote(basename))
     caption = row["instagram_facebook_caption"]
     print("Date:", the_date)
     print("Reel:", row["reel_title"])
