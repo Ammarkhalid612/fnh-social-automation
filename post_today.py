@@ -41,6 +41,27 @@ def today_et():
         # December = EST (UTC-5)
         return (datetime.datetime.utcnow() - datetime.timedelta(hours=5)).strftime("%Y-%m-%d")
 
+def already_posted_today(page, token, the_date):
+    """True if the FB Page already has a video posted on the_date (America/New_York).
+    Prevents a duplicate when both the scheduled run and a manual run fire the same day."""
+    try:
+        r = http("GET", "%s/%s/videos" % (GRAPH, page),
+                 {"fields": "created_time", "limit": "1", "access_token": token})
+        data = r.get("data") or []
+        if not data:
+            return False
+        ct = data[0].get("created_time")  # e.g. 2026-12-04T21:01:06+0000
+        dt = datetime.datetime.strptime(ct, "%Y-%m-%dT%H:%M:%S%z")
+        try:
+            from zoneinfo import ZoneInfo
+            et = dt.astimezone(ZoneInfo("America/New_York"))
+        except Exception:
+            et = dt.astimezone(datetime.timezone(datetime.timedelta(hours=-5)))
+        return et.strftime("%Y-%m-%d") == the_date
+    except Exception as e:
+        eprint("[GUARD] check failed (will post anyway):", e)
+        return False
+
 def main():
     token = os.environ["META_TOKEN"]
     ig    = os.environ["IG_ID"]
@@ -66,6 +87,14 @@ def main():
     print("Date:", the_date)
     print("Reel:", row["reel_title"])
     print("Video URL:", video_url)
+
+    # ---------- DUPLICATE GUARD ----------
+    # Skip if a reel was already posted today (e.g. scheduled run + manual run on the same day).
+    # Set FORCE_POST=1 to override and post anyway.
+    force = os.environ.get("FORCE_POST") == "1"
+    if not dry and not force and already_posted_today(page, token, the_date):
+        print("[GUARD] A reel was already posted today (%s ET). Skipping to avoid a duplicate." % the_date)
+        return 0
 
     # ---------- INSTAGRAM (Reel) ----------
     print("\n[IG] creating reel container...")
