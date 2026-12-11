@@ -13,6 +13,7 @@ Optional:
   GH_REF      - branch/tag/commit for jsDelivr (default "master"); workflow passes the commit SHA
   POST_DATE   - YYYY-MM-DD override (for manual test); default = today in America/New_York
   DRY_RUN     - "1" to only build the container and NOT publish (no public post)
+  IG_ATTEMPTS - how many times to (re)build the IG reel container on a transient error (default 3)
 """
 import os, sys, csv, time, json, datetime, urllib.parse, urllib.request
 
@@ -62,6 +63,41 @@ def already_posted_today(page, token, the_date):
         eprint("[GUARD] check failed (will post anyway):", e)
         return False
 
+def ig_reel_container(ig, video_url, caption, token, attempts=3):
+    """Create an Instagram reel container and wait until it is FINISHED.
+    Instagram sometimes returns a transient processing ERROR (e.g. code
+    2207076) or never finishes in time, even for a perfectly valid file.
+    On ERROR or timeout we wait and rebuild a fresh container, up to
+    `attempts` times, before giving up."""
+    last = None
+    for attempt in range(1, attempts + 1):
+        print("\n[IG] creating reel container (attempt %d/%d)..." % (attempt, attempts))
+        c = http("POST", "%s/%s/media" % (GRAPH, ig),
+                 {"media_type": "REELS", "video_url": video_url, "caption": caption, "access_token": token})
+        cid = c["id"]
+        print("[IG] container:", cid)
+        status = None
+        for i in range(40):  # ~ up to 6-7 min per attempt
+            time.sleep(10)
+            s = http("GET", "%s/%s" % (GRAPH, cid),
+                     {"fields": "status_code,status", "access_token": token})
+            status = s.get("status_code")
+            print("[IG] status:", status)
+            if status == "FINISHED":
+                return cid
+            if status == "ERROR":
+                last = s.get("status")
+                print("[IG] processing ERROR:", last)
+                break
+        else:
+            last = "not ready in time (last status: %s)" % status
+            print("[IG]", last)
+        if attempt < attempts:
+            wait = 30 * attempt  # 30s, then 60s
+            print("[IG] transient failure - retrying in %ds..." % wait)
+            time.sleep(wait)
+    raise RuntimeError("IG reel failed after %d attempts: %s" % (attempts, last))
+
 def main():
     token = os.environ["META_TOKEN"]
     ig    = os.environ["IG_ID"]
@@ -70,6 +106,7 @@ def main():
     ref   = os.environ.get("GH_REF") or "master"
     the_date = os.environ.get("POST_DATE") or today_et()
     dry = os.environ.get("DRY_RUN") == "1"
+    attempts = int(os.environ.get("IG_ATTEMPTS") or "3")
 
     # find today's row
     row = None
@@ -97,24 +134,8 @@ def main():
         return 0
 
     # ---------- INSTAGRAM (Reel) ----------
-    print("\n[IG] creating reel container...")
-    c = http("POST", "%s/%s/media" % (GRAPH, ig),
-             {"media_type": "REELS", "video_url": video_url, "caption": caption, "access_token": token})
-    cid = c["id"]
-    print("[IG] container:", cid)
-    status = None
-    for i in range(40):  # ~ up to 6-7 min
-        time.sleep(10)
-        s = http("GET", "%s/%s" % (GRAPH, cid),
-                 {"fields": "status_code,status", "access_token": token})
-        status = s.get("status_code")
-        print("[IG] status:", status)
-        if status == "FINISHED":
-            break
-        if status == "ERROR":
-            raise RuntimeError("IG processing error: %s" % s.get("status"))
-    if status != "FINISHED":
-        raise RuntimeError("IG reel not ready in time (last: %s)" % status)
+    # Build + wait for the reel container, with auto-retry on transient IG errors.
+    cid = ig_reel_container(ig, video_url, caption, token, attempts=attempts)
     if dry:
         print("[IG] DRY_RUN - not publishing. Container OK:", cid)
     else:
