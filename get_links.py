@@ -23,10 +23,17 @@ if ig_media:
 if fb_photo:
     try:
         pt = http("%s/%s" % (GRAPH, page), {"fields": "access_token", "access_token": token})["access_token"]
-        r = http("%s/%s" % (GRAPH, fb_photo), {"fields": "permalink_url,link", "access_token": pt})
-        link = r.get("permalink_url") or r.get("link")
+        r = http("%s/%s" % (GRAPH, fb_photo), {"fields": "link", "access_token": pt})
+        link = r.get("link")
         if link and link.startswith("/"):
             link = "https://www.facebook.com" + link
         print("FB_LINK:", link)
+        # also surface the owning page post id for a fallback URL
+        try:
+            r2 = http("%s/%s" % (GRAPH, fb_photo), {"fields": "page_story_id", "access_token": pt})
+            if r2.get("page_story_id"):
+                print("FB_POST:", "https://www.facebook.com/" + r2["page_story_id"].replace("_", "/posts/"))
+        except Exception:
+            pass
     except Exception as e:
         print("FB error:", e)
