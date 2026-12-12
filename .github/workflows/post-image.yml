@@ -1,0 +1,35 @@
+name: Post image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_file:
+        description: "Image filename under graphics/ (e.g. FNH_Sunday_GangSheet.png)"
+        required: true
+      caption:
+        description: "Post caption text"
+        required: true
+      dry_run:
+        description: "1 = build only, do NOT publish"
+        required: false
+        default: "0"
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post image to IG + FB
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          IG_ID: ${{ secrets.IG_ID }}
+          PAGE_ID: ${{ secrets.PAGE_ID }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.sha }}
+          IMAGE_FILE: ${{ github.event.inputs.image_file }}
+          CAPTION: ${{ github.event.inputs.caption }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: python post_image.py
