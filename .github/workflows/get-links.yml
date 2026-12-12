@@ -1,0 +1,29 @@
+name: Get post links
+
+on:
+  workflow_dispatch:
+    inputs:
+      ig_media_id:
+        description: "Instagram media id"
+        required: false
+        default: ""
+      fb_photo_id:
+        description: "Facebook photo id"
+        required: false
+        default: ""
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch permalinks
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          PAGE_ID: ${{ secrets.PAGE_ID }}
+          IG_MEDIA_ID: ${{ github.event.inputs.ig_media_id }}
+          FB_PHOTO_ID: ${{ github.event.inputs.fb_photo_id }}
+        run: python get_links.py
